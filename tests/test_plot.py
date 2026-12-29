@@ -229,3 +229,36 @@ def test_debug_and_margin():
     assert found_bottom
     assert found_right
     assert found_top
+
+
+def test_resample_by_hue():
+    data = pd.DataFrame(
+        {"group": ["large"] * 12 + ["small"] + ["other"] * 6, "row": range(19)},
+        index=[1, 0, 1] * 6 + [0],
+    )
+    sample = rushd.plot.resample_by_hue(data, "group", 3, random_state=42)
+    assert sample["group"].value_counts().to_dict() == {"large": 3, "small": 1, "other": 3}
+    assert sample["row"].is_unique
+    # Even with repeated index labels, preserve the selected rows in their original order.
+    pd.testing.assert_frame_equal(sample, data.iloc[sorted(sample["row"])])
+    pd.testing.assert_frame_equal(
+        sample, rushd.plot.resample_by_hue(data, "group", 3, random_state=42)
+    )
+
+
+def test_resample_by_hue_preserves_small_groups():
+    data = pd.DataFrame({"group": ["a", "b", "a", None]})
+    for frame in (data, data.iloc[:0]):
+        pd.testing.assert_frame_equal(rushd.plot.resample_by_hue(frame, "group", 2), frame)
+
+
+def test_resample_by_hue_missing_categories():
+    data = pd.DataFrame({"group": pd.Categorical(["a", None, None, None])})
+    sample = rushd.plot.resample_by_hue(data, "group", 2)
+    assert sample["group"].isna().sum() == 2
+    assert len(sample) == 3
+
+
+def test_resample_by_hue_invalid_limit():
+    with pytest.raises(ValueError, match="max_events"):
+        rushd.plot.resample_by_hue(pd.DataFrame({"group": ["a"]}), "group", -1)
