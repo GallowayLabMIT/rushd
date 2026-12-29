@@ -356,3 +356,41 @@ def debug_axes(fig: matplotlib.figure.Figure):
             fig.add_artist(matplotlib.lines.Line2D((xmax, xmax), (0.0, 1.0), **guide_kwargs))
             fig.add_artist(matplotlib.lines.Line2D((0.0, 1.0), (ymin, ymin), **guide_kwargs))
             fig.add_artist(matplotlib.lines.Line2D((0.0, 1.0), (ymax, ymax), **guide_kwargs))
+
+
+def resample_by_hue(
+    data: pd.DataFrame, hue: str, max_events: int, *, random_state: Optional[int] = None
+) -> pd.DataFrame:
+    """
+    Limit the number of rows per hue value for plotting.
+
+    Parameters
+    ----------
+    data
+        Data to plot.
+    hue
+        Column used to group rows. Missing values form a separate group.
+    max_events
+        Maximum number of rows to draw without replacement from each group.
+        Groups at or below the limit are kept intact.
+    random_state
+        Optional seed for reproducible sampling.
+
+    Returns
+    -------
+    pd.DataFrame
+        Selected rows in their original order, retaining their index labels.
+    """
+    if max_events < 1:
+        raise ValueError("max_events must be positive")
+
+    rng = np.random.default_rng(random_state)
+    keep = np.ones(len(data), dtype=bool)
+    # Group by integer codes so missing values are included even for categoricals.
+    codes, _ = pd.factorize(data[hue])
+    groups = data.groupby(codes, sort=False)
+    for positions in groups.indices.values():
+        if len(positions) > max_events:
+            keep[positions] = False
+            keep[rng.choice(positions, size=max_events, replace=False)] = True
+    return data.iloc[keep]
